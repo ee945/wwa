@@ -1,0 +1,24 @@
+.DS_Store
+node_modules
+dist
+logs
+*.log
+.env
+.env.local
+
+# PocketBase 个人数据（SQLite 库、storage、WAL、备份）——绝不入库，单独备份/迁移
+pb/pb_data
+
+# PocketBase 平台二进制（macOS 版；Linux 部署机按 README 下载对应版）
+pb/bin
+
+# 由 .env 派生的本机部署产物（含本机绝对路径）
+deploy/*.generated.*
+
+# 本机开发/工作记录，不入库
+.workbuddy
+tools/verify_e2e.mjs
+
+# 编辑器临时文件
+*.swp
+*.swo
