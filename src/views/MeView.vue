@@ -216,11 +216,13 @@
 import { ref, computed, onMounted } from 'vue'
 import { useUser } from '../stores/user'
 import { useHelpers } from '../stores/helpers'
+import { useEvents } from '../stores/events'
 import { sanitizeCallsignInput } from '../lib/callsign'
 import { MODES, BANDS } from '../lib/scoring'
 
 const user = useUser()
 const helpers = useHelpers()
+const events = useEvents()
 
 // ---- 个人资料：昵称编辑 ----
 const nickInput = ref('')
@@ -337,10 +339,17 @@ function initPrefChips() {
   const modeSet = new Set(modeChips.value.map((c) => c.key))
   for (const m of MODES) if (!modeSet.has(m)) modeChips.value.push({ key: m, label: m, on: false })
 
+  // 当前活动隐藏的波段不参与录入偏好：与快速录入页的 visibleBands 口径保持一致。
+  // 注意 user.prefBands 在「未设置偏好」时返回全集，这里也要按隐藏集合过滤。
+  const hidden = events.hiddenBands
+  const availableBands = BANDS.filter((b) => !hidden.has(b.key))
+  const availableKeys = new Set(availableBands.map((b) => b.key))
   const bandMap = Object.fromEntries(BANDS.map((b) => [b.key, b.label]))
-  bandChips.value = user.prefBands.map((key) => ({ key, label: bandMap[key] || key, on: true }))
+  bandChips.value = user.prefBands
+    .filter((key) => availableKeys.has(key))
+    .map((key) => ({ key, label: bandMap[key] || key, on: true }))
   const bandSet = new Set(bandChips.value.map((c) => c.key))
-  for (const b of BANDS) if (!bandSet.has(b.key)) bandChips.value.push({ key: b.key, label: b.label, on: false })
+  for (const b of availableBands) if (!bandSet.has(b.key)) bandChips.value.push({ key: b.key, label: b.label, on: false })
 }
 
 function onDragStart(group, index) {
@@ -489,6 +498,8 @@ async function apply() {
 
 onMounted(async () => {
   initNickname()
+  // 波段偏好要按当前活动的隐藏波段过滤，先确保活动数据就绪，避免竞态读到空集合。
+  if (!events.loaded) await events.load()
   initPrefChips()
   await helpers.loadMyHelpers()
   await helpers.loadMyApplication()
