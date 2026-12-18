@@ -117,11 +117,11 @@ export const useUser = defineStore('user', {
       }
     },
 
-    async register(callsign, password, name) {
+    async register(callsign, password, name, email) {
       this.loading = true
       this.error = ''
       try {
-        await pbReg(normalizeCallsign(callsign), password, name)
+        await pbReg(normalizeCallsign(callsign), password, name, email)
         return true
       } catch (e) {
         this.error = translateErr(e)
@@ -129,6 +129,38 @@ export const useUser = defineStore('user', {
       } finally {
         this.loading = false
       }
+    },
+
+    /** 修改自己的密码：必须提供旧密码，成功后刷新登录态记录 */
+    async changePassword(oldPassword, password) {
+      if (!this.user?.id) throw new Error('未登录，无法修改密码')
+      await pb.collection('users').update(this.user.id, {
+        oldPassword,
+        password,
+        passwordConfirm: password,
+      })
+      await this.verify()
+    },
+
+    /** 发起邮箱变更：向新邮箱发送确认邮件 */
+    async requestEmailChange(newEmail) {
+      if (!this.user?.id) throw new Error('未登录，无法修改邮箱')
+      await pb.collection('users').requestEmailChange(String(newEmail || '').trim().toLowerCase())
+    },
+
+    /** 找回密码：向注册邮箱发送重置链接 */
+    async requestPasswordReset(email) {
+      await pb.collection('users').requestPasswordReset(String(email || '').trim().toLowerCase())
+    },
+
+    /** 邮件链接里的 token + 新密码，完成密码重置 */
+    async resetPassword(token, password) {
+      await pb.collection('users').confirmPasswordReset(token, password, password)
+    },
+
+    /** 邮件链接里的 token + 当前密码，完成邮箱变更 */
+    async confirmEmailChange(token, password) {
+      await pb.collection('users').confirmEmailChange(token, password)
     },
 
     logout() {
@@ -186,7 +218,9 @@ function translateErr(e) {
       if (d.password) return /length/i.test(d.password.code || '')
         ? '密码长度不符合要求（至少 8 位）'
         : '密码不符合要求'
-      if (d.email) return '该呼号已被注册'
+      if (d.oldPassword) return '当前密码不正确'
+      if (d.email) return '邮箱格式不正确或已被使用'
+      if (d.callsign) return '该呼号已被注册'
       return Object.entries(d)
         .map(([k, v]) => `${k}: ${v?.message || v?.code || v}`)
         .join('；')

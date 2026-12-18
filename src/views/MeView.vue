@@ -43,6 +43,37 @@
       </p>
     </div>
 
+    <!-- 账号安全 -->
+    <div class="card section">
+      <h3 class="section-title">账号安全</h3>
+      <p class="section-desc">
+        登录仍使用呼号；邮箱用于接收密码重置和邮箱变更确认邮件。修改邮箱需要新邮箱收信确认，确认前原邮箱仍然有效。
+      </p>
+      <p class="current-email">当前邮箱：{{ user.user?.email || '未设置' }}</p>
+
+      <div class="security-grid">
+        <div class="security-block">
+          <h4>修改密码</h4>
+          <input v-model="oldPassword" type="password" placeholder="当前密码" autocomplete="current-password" />
+          <input v-model="newPassword" type="password" placeholder="新密码（至少 8 位）" autocomplete="new-password" />
+          <input v-model="newPassword2" type="password" placeholder="确认新密码" autocomplete="new-password" />
+          <button class="btn" :disabled="pwdSaving" @click="changePassword">
+            {{ pwdSaving ? '保存中…' : '修改密码' }}
+          </button>
+          <span v-if="pwdMsg" class="pref-msg">{{ pwdMsg }}</span>
+        </div>
+
+        <div class="security-block">
+          <h4>修改邮箱</h4>
+          <input v-model="newEmail" type="email" placeholder="新邮箱地址" autocomplete="email" />
+          <button class="btn" :disabled="emailSaving" @click="changeEmail">
+            {{ emailSaving ? '发送中…' : '发送确认邮件' }}
+          </button>
+          <span v-if="emailMsg" class="pref-msg">{{ emailMsg }}</span>
+        </div>
+      </div>
+    </div>
+
     <!-- 录入偏好 -->
     <div class="card section">
       <h3 class="section-title">录入偏好</h3>
@@ -232,6 +263,62 @@ async function saveNickname() {
     nickMsg.value = e?.message || '保存失败，请稍后重试'
   } finally {
     nickSaving.value = false
+  }
+}
+
+// ---- 账号安全：密码 / 邮箱 ----
+const oldPassword = ref('')
+const newPassword = ref('')
+const newPassword2 = ref('')
+const pwdSaving = ref(false)
+const pwdMsg = ref('')
+const newEmail = ref('')
+const emailSaving = ref(false)
+const emailMsg = ref('')
+
+async function changePassword() {
+  pwdMsg.value = ''
+  if (newPassword.value.length < 8) {
+    pwdMsg.value = '新密码至少 8 位'
+    return
+  }
+  if (newPassword.value !== newPassword2.value) {
+    pwdMsg.value = '两次输入的新密码不一致'
+    return
+  }
+  pwdSaving.value = true
+  try {
+    await user.changePassword(oldPassword.value, newPassword.value)
+    oldPassword.value = ''
+    newPassword.value = ''
+    newPassword2.value = ''
+    pwdMsg.value = '密码已修改'
+  } catch (e) {
+    pwdMsg.value = e?.message || '修改失败，请稍后重试'
+  } finally {
+    pwdSaving.value = false
+  }
+}
+
+async function changeEmail() {
+  emailMsg.value = ''
+  const next = newEmail.value.trim().toLowerCase()
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next)) {
+    emailMsg.value = '请填写有效的邮箱地址'
+    return
+  }
+  if (next === String(user.user?.email || '').toLowerCase()) {
+    emailMsg.value = '新邮箱与当前邮箱相同'
+    return
+  }
+  emailSaving.value = true
+  try {
+    await user.requestEmailChange(next)
+    emailMsg.value = '确认邮件已发往新邮箱，请点击邮件中的链接完成修改'
+  } catch (e) {
+    emailMsg.value = e?.message || '发送失败，请稍后重试'
+  } finally {
+    emailSaving.value = false
   }
 }
 
@@ -452,8 +539,25 @@ onMounted(async () => {
 .profile-toggle input { width: 16px; height: 16px; cursor: pointer; accent-color: var(--primary); }
 .toggle-hint { font-size: 12px; color: var(--text-muted); }
 .toggle-hint.warn { display: block; margin-top: 6px; color: #ffc247; }
+
+/* ---- 账号安全 ---- */
+.current-email { font-size: 13px; color: var(--text-muted); margin: 0 0 16px; }
+.security-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.security-block {
+  display: flex; flex-direction: column; gap: 10px; align-items: flex-start;
+  padding: 16px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--bg-card-2);
+}
+.security-block h4 { margin: 0 0 2px; font-size: 14px; }
+.security-block input {
+  width: 100%; box-sizing: border-box; padding: 9px 12px;
+  border: 1px solid var(--border); border-radius: 8px;
+  font-size: 14px; background: var(--bg); color: var(--text);
+}
+.security-block input:focus { outline: none; border-color: var(--primary); }
 @media (max-width: 600px) {
   .profile-row { grid-template-columns: 1fr; }
+  .security-grid { grid-template-columns: 1fr; }
 }
 
 .grant-form { display: flex; gap: 12px; margin-bottom: 8px; }

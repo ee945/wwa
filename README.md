@@ -42,7 +42,15 @@ npm run dev          # 前端 Vite (端口见 .env SITE_PORT)
    sudo nginx -t && sudo nginx -s reload
    ```
 
-`pb/pb_hooks/` 是 PocketBase 服务端 JS 钩子（白名单自动生效逻辑），随代码部署并自动加载，无需额外操作。
+`pb/pb_hooks/` 是 PocketBase 服务端 JS 钩子（白名单自动生效、呼号登录兼容），随代码部署并自动加载，无需额外操作；新增迁移会在服务启动时自动执行。
+
+## 账号邮箱与找回密码
+
+- 登录仍然用呼号；注册时新增必填邮箱，邮箱用于接收密码重置和邮箱变更确认邮件。老账号（邮箱仍是 `呼号@wwa.local`）可继续用呼号登录，进入「用户设置 → 账号安全」填写真实邮箱完成迁移。
+- 修改密码：用户设置里输入当前密码 + 新密码；服务端要求 `oldPassword`。
+- 修改邮箱：用户设置里填写新邮箱后，PocketBase 会向**新邮箱**发确认邮件；点击邮件链接（`/confirm-email?token=...`）并输入当前密码后才真正生效。确认前旧邮箱仍然有效。
+- 忘记密码：登录页点「忘记密码？」，输入注册邮箱；邮件链接为 `/reset-password?token=...`，打开后设置新密码。
+- 邮件发送依赖 PocketBase 后台的 SMTP 配置；上线前还需在 **Settings → Application URL** 填站点公网地址（例如 `https://wwa.bh4gaa.top`），否则邮件里的链接会指向 `localhost`。邮件模板由 `pb_migrations/1797600000_users_email_recovery.js` 自动设置为中文模板并指向本站前端页面。
 
 ## 数据库备份
 

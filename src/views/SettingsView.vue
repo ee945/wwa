@@ -5,36 +5,9 @@
       <p class="page-desc">管理每场 WWA 活动：起止日期、波段显隐</p>
     </div>
 
-    <!-- 新建活动 -->
-    <div class="card form-card">
-      <h3 class="section-title">新建活动</h3>
-      <form @submit.prevent="createEvent">
-        <div class="form-row">
-          <div class="form-field">
-            <label>活动名称</label>
-            <input v-model="newName" type="text" placeholder="例如 2027-01" required />
-          </div>
-          <div class="form-field">
-            <label>开始日期</label>
-            <input v-model="newStart" type="date" />
-          </div>
-          <div class="form-field">
-            <label>结束日期</label>
-            <input v-model="newEnd" type="date" />
-          </div>
-        </div>
-        <div class="form-field">
-          <label>主控台呼号 activator（可选，每行一个，供快速录入呼号时自动提示）</label>
-          <textarea
-            v-model="newActivator"
-            rows="3"
-            placeholder="每行一个呼号，如 BH4HAE"
-            @input="newActivator = sanitizeActivatorInput(newActivator)"
-          ></textarea>
-        </div>
-        <div v-if="createError" class="form-error">{{ createError }}</div>
-        <button class="btn" type="submit" :disabled="events.loading">创建活动</button>
-      </form>
+    <!-- 新建活动：与编辑复用同一个弹窗 -->
+    <div class="create-bar">
+      <button class="btn" type="button" @click="openCreate">＋ 新建活动</button>
     </div>
 
     <!-- 活动列表 -->
@@ -93,10 +66,12 @@
       </div>
     </div>
 
-    <!-- 编辑弹窗 -->
-    <div v-if="editing" class="modal-mask" @click.self="editing = null">
+    <!-- 新建 / 编辑弹窗（共用同一套表单） -->
+    <div v-if="editing" class="modal-mask" @click.self="closeEventModal">
       <div class="modal">
-        <h3 class="section-title">编辑活动：{{ editing.name }}</h3>
+        <h3 class="section-title">
+          {{ editing.id ? '编辑活动：' + editing.name : '新建活动' }}
+        </h3>
         <div class="form-field">
           <label>活动名称</label>
           <input v-model="editing.name" type="text" />
@@ -153,8 +128,10 @@
 
         <div v-if="editError" class="form-error">{{ editError }}</div>
         <div class="form-actions">
-          <button class="btn" @click="saveEdit">保存</button>
-          <button class="btn btn-secondary" @click="editing = null">取消</button>
+          <button class="btn" :disabled="events.loading" @click="saveEdit">
+            {{ editing.id ? '保存' : '创建活动' }}
+          </button>
+          <button class="btn btn-secondary" @click="closeEventModal">取消</button>
         </div>
       </div>
     </div>
@@ -192,12 +169,7 @@ import { filterCallsignCandidates } from '../lib/callsign'
 
 const events = useEvents()
 
-const newName = ref('')
-const newStart = ref('')
-const newEnd = ref('')
-const newActivator = ref('')
 const editing = ref(null)
-const createError = ref('')
 const editError = ref('')
 
 /** 主控台呼号（activator）输入实时清洗：转大写，逗号/分号/空白统一成换行，只留字母数字斜杠与换行 */
@@ -278,25 +250,28 @@ function hiddenCount(e) {
   return BANDS.filter((b) => hidden.has(b.key)).length
 }
 
-async function createEvent() {
-  createError.value = validateRange(newStart.value, newEnd.value)
-  if (createError.value) return
-  await events.create({
-    name: newName.value.trim(),
-    start_date: newStart.value || '',
-    end_date: newEnd.value || '',
-    hidden_bands: '',
-    activator: normalizeActivators(newActivator.value),
-  })
-  newName.value = ''
-  newStart.value = ''
-  newEnd.value = ''
-  newActivator.value = ''
-  createError.value = ''
+/** 新建活动：复用编辑弹窗，空 id 表示创建 */
+function openCreate() {
+  editError.value = ''
+  editing.value = {
+    id: null,
+    name: '',
+    start_date: '',
+    end_date: '',
+    use_utc: true,
+    visibleBandKeys: BANDS.map((b) => b.key),
+    activator: '',
+  }
+}
+
+function closeEventModal() {
+  editing.value = null
+  editError.value = ''
 }
 
 function editEvent(e) {
   const hidden = new Set((e.hidden_bands || '').split(',').map((s) => s.trim()).filter(Boolean))
+  editError.value = ''
   editing.value = {
     id: e.id,
     name: e.name,
@@ -311,18 +286,26 @@ function editEvent(e) {
 async function saveEdit() {
   editError.value = validateRange(editing.value.start_date, editing.value.end_date)
   if (editError.value) return
+  if (!editing.value.name?.trim()) {
+    editError.value = '请填写活动名称'
+    return
+  }
+
   const visible = new Set(editing.value.visibleBandKeys)
   const hidden = BANDS.filter((b) => !visible.has(b.key)).map((b) => b.key)
-  await events.update(editing.value.id, {
-    name: editing.value.name,
+  const payload = {
+    name: editing.value.name.trim(),
     start_date: editing.value.start_date,
     end_date: editing.value.end_date,
     use_utc: editing.value.use_utc,
     hidden_bands: hidden.join(','),
     activator: normalizeActivators(editing.value.activator),
-  })
-  editing.value = null
-  editError.value = ''
+  }
+
+  if (editing.value.id) await events.update(editing.value.id, payload)
+  else await events.create(payload)
+
+  closeEventModal()
 }
 
 async function deleteEvent(e) {
@@ -359,7 +342,7 @@ onMounted(() => {
 .page-head h2 { margin: 0 0 4px; font-size: 22px; }
 .page-desc { color: var(--text-muted); font-size: 14px; margin: 0; }
 
-.form-card { margin-bottom: 20px; }
+.create-bar { margin-bottom: 20px; }
 .section-title { margin: 0 0 16px; font-size: 16px; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .form-field { margin-bottom: 16px; }

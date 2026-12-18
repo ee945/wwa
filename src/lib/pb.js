@@ -111,22 +111,23 @@ export function isAuthGone(e, { selfRecord = false } = {}) {
 }
 
 /**
- * 呼号登录：WWA 场景用呼号作为登录名。
- * 呼号本身不唯一（不同后缀 /P 等），这里约定用「呼号」字段直接匹配，
- * 但 PocketBase 登录基于 email，所以用「呼号@wwa.local」作为登录邮箱的约定映射。
- * 注册时把呼号作为邮箱前缀，真实呼号存 callsign 字段。
+ * 登录：默认用呼号，也接受真实邮箱（输入含 @ 时）。
+ *
+ * 历史版本把「呼号@wwa.local」当作登录邮箱；现在邮箱改为用户真实地址，
+ * 呼号登录由 PB 服务端钩子 wwa_callsign_auth.pb.js 按 callsign 字段解析。
+ * 这样老账号（仍是 @wwa.local 假邮箱）和新账号（真实邮箱）都能用呼号登录。
  */
-export async function loginByCallsign(callsign, password) {
-  const email = `${callsign.toLowerCase()}@wwa.local`
-  await pb.collection('users').authWithPassword(email, password)
+export async function loginByCallsign(callsignOrEmail, password) {
+  const identity = String(callsignOrEmail || '').trim()
+  const authIdentity = identity.includes('@') ? identity.toLowerCase() : identity.toUpperCase()
+  await pb.collection('users').authWithPassword(authIdentity, password)
   return pb.authStore.record
 }
 
-/** 注册：呼号 + 密码 */
-export async function register(callsign, password, name) {
-  const email = `${callsign.toLowerCase()}@wwa.local`
+/** 注册：呼号 + 真实邮箱 + 密码（邮箱用于找回密码） */
+export async function register(callsign, password, name, email) {
   await pb.collection('users').create({
-    email,
+    email: String(email || '').trim().toLowerCase(),
     password,
     passwordConfirm: password,
     callsign: callsign.toUpperCase(),

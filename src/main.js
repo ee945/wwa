@@ -14,11 +14,15 @@ import SettingsView from './views/SettingsView.vue'
 import MeView from './views/MeView.vue'
 import ReviewView from './views/ReviewView.vue'
 import HistoryView from './views/HistoryView.vue'
+import ResetPasswordView from './views/ResetPasswordView.vue'
+import ConfirmEmailView from './views/ConfirmEmailView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/login', name: 'login', component: LoginView },
+    { path: '/reset-password', name: 'reset-password', component: ResetPasswordView },
+    { path: '/confirm-email', name: 'confirm-email', component: ConfirmEmailView },
     { path: '/', name: 'dashboard', component: DashboardView, meta: { auth: true } },
     { path: '/logs', name: 'logs', component: LogView, meta: { auth: true } },
     { path: '/assist', name: 'assist', component: AssistView, meta: { auth: true, helper: true } },
